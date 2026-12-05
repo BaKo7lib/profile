@@ -118,7 +118,8 @@
   .bako-activity-card {
     position: relative !important;
     overflow: visible !important;
-    width: 272px !important;
+    width: 350px !important;
+    max-width: calc(100vw - 40px) !important;
     min-height: 98px !important;
     box-sizing: border-box !important;
     display: flex !important;
@@ -158,6 +159,8 @@
     font-size: 13.5px !important;
     font-weight: 700 !important;
     white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
   .bako-activity-card .bako-activity-subtitle {
     font-size: 12px !important;
@@ -165,14 +168,14 @@
     opacity: .85 !important;
     margin-top: 3px !important;
   }
-  /* CHANGED: milk icon bigger (was 31x53); negative margin keeps the widget frame the same height */
-  .bako-activity-card .bako-activity-milk {
+  /* Activity picture (album art / game icon) in place of the milk icon */
+  .bako-activity-card .bako-activity-art {
     width: 66px !important;
-    height: 112px !important;
+    height: 66px !important;
     flex: 0 0 66px !important;
-    margin: -20px 0 !important;
-    object-fit: contain !important;
-    filter: drop-shadow(0 1px 4px rgba(0,0,0,.25));
+    border-radius: 14px !important;
+    object-fit: cover !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35);
   }
   /* NEW: stop parent containers from clipping the cat */
   [class*="GUNS__"]:has(.bako-activity-card) {
@@ -183,7 +186,7 @@
   /* NEW: the cat lying on top of the widget */
   .bako-activity-card .bako-activity-cat {
     position: absolute !important;
-    right: 22px !important;
+    right: 8px !important;
     bottom: calc(100% - 6px) !important;
     width: 112px !important;
     height: auto !important;
@@ -212,10 +215,58 @@
         <div class="bako-activity-status">Watching 🐐</div>
         <div class="bako-activity-subtitle">𝐁Λ𝐊𝐎𝟕𝐋𝐈𝐁</div>
       </div>
-      <img class="bako-activity-milk" src="./@бут_files/5c69afa7-4421-4ba0-baa5-80e579b3a245.webp" alt="">
+      <img class="bako-activity-art" src="" alt="" style="display:none">
     `;
     oldCard.replaceWith(card);
+    startDiscordPresence(card);
     return true;
+  }
+
+  // Live Discord activity through Lanyard (https://github.com/Phineas/lanyard)
+  const DISCORD_ID = '1383529535882137651';
+  const DEFAULT_STATUS = 'Watching 🐐';
+  function startDiscordPresence(card) {
+    const statusEl = card.querySelector('.bako-activity-status');
+    const artEl = card.querySelector('.bako-activity-art');
+    function setArt(url) {
+      if (url) { artEl.src = url; artEl.style.display = 'block'; }
+      else { artEl.removeAttribute('src'); artEl.style.display = 'none'; }
+    }
+    function activityArt(d, act) {
+      if (d.listening_to_spotify && d.spotify && d.spotify.album_art_url) return d.spotify.album_art_url;
+      const img = act && act.assets && act.assets.large_image;
+      if (!img) return '';
+      if (img.startsWith('mp:external/')) return 'https://media.discordapp.net/' + img.slice(3);
+      if (img.startsWith('mp:')) return 'https://media.discordapp.net/' + img.slice(3);
+      if (img.startsWith('spotify:')) return 'https://i.scdn.co/image/' + img.slice(8);
+      if (img.startsWith('youtube:')) return 'https://i.ytimg.com/vi/' + img.slice(8) + '/hqdefault_live.jpg';
+      if (act.application_id) return 'https://cdn.discordapp.com/app-assets/' + act.application_id + '/' + img + '.png';
+      return '';
+    }
+    const verbs = { 0: 'Playing ', 1: 'Streaming ', 2: 'Listening to ', 3: 'Watching ', 5: 'Competing in ' };
+    async function update() {
+      try {
+        const res = await fetch('https://api.lanyard.rest/v1/users/' + DISCORD_ID);
+        const json = await res.json();
+        if (!json.success) { statusEl.textContent = DEFAULT_STATUS; setArt(''); return; }
+        const d = json.data;
+        const acts = d.activities || [];
+        const custom = acts.find(x => x.type === 4);
+        const main = acts.find(x => x.type !== 4);
+        if (main) {
+          statusEl.textContent = (verbs[main.type] || '') + main.name;
+          setArt(activityArt(d, main));
+        } else {
+          statusEl.textContent = (custom && custom.state) ? custom.state : DEFAULT_STATUS;
+          setArt('');
+        }
+      } catch (e) {
+        statusEl.textContent = DEFAULT_STATUS;
+        setArt('');
+      }
+    }
+    update();
+    setInterval(update, 15000);
   }
 
   if (!replacePresenceCard()) {
