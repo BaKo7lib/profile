@@ -223,59 +223,196 @@
   }
 
   // Live Discord activity through Lanyard (https://github.com/Phineas/lanyard)
-  const DISCORD_ID = '1383529535882137651';
-  const DEFAULT_STATUS = 'Watching 🐐';
-  function startDiscordPresence(card) {
-    const statusEl = card.querySelector('.bako-activity-status');
-    const artEl = card.querySelector('.bako-activity-art');
-    function setArt(url) {
-      if (url) { artEl.src = url; artEl.style.display = 'block'; }
-      else { artEl.removeAttribute('src'); artEl.style.display = 'none'; }
+const DISCORD_ID = '1383529535882137651';
+const LAST_ONLINE_KEY = 'bako-last-online';
+
+// ====== SETTINGS TO ADJUST ======
+const AVATAR_SELECTOR = '.bako-activity-avatar'; // your profile photo
+const ICON = 16;                        // size of the status icon
+const POS = 0.854;                      // 0.854 = on the circle edge at the bottom-right (45deg). Use 1 for the very corner
+const NUDGE_X = 0;                      // fine-tune in px (positive = right)
+const NUDGE_Y = 0;                      // fine-tune in px (positive = down)
+// =================================
+
+const STATUS_LABELS = {
+  online: 'Online',
+  idle: 'Idle',
+  dnd: 'Do Not Disturb',
+  offline: 'Offline'
+};
+
+// Transparent cutouts (SVG masks), so no background color is needed
+const STATUS_ICONS = {
+  online:
+    '<circle cx="8" cy="8" r="8" fill="#23a55a"/>',
+  idle:
+    '<mask id="bako-m-idle"><rect width="16" height="16" fill="#fff"/>' +
+    '<circle cx="12.5" cy="3.5" r="5.5" fill="#000"/></mask>' +
+    '<circle cx="8" cy="8" r="8" fill="#f0b232" mask="url(#bako-m-idle)"/>',
+  dnd:
+    '<mask id="bako-m-dnd"><rect width="16" height="16" fill="#fff"/>' +
+    '<rect x="3.5" y="6.5" width="9" height="3" rx="1.5" fill="#000"/></mask>' +
+    '<circle cx="8" cy="8" r="8" fill="#f23f43" mask="url(#bako-m-dnd)"/>',
+  offline:
+    '<mask id="bako-m-off"><rect width="16" height="16" fill="#fff"/>' +
+    '<circle cx="8" cy="8" r="4" fill="#000"/></mask>' +
+    '<circle cx="8" cy="8" r="8" fill="#80848e" mask="url(#bako-m-off)"/>'
+};
+
+function startDiscordPresence(card) {
+  const statusEl = card.querySelector('.bako-activity-status');
+  const artEl = card.querySelector('.bako-activity-art');
+
+  // ---------- Status icon on the avatar (no background) ----------
+  let dotEl = card.querySelector('.bako-status-dot');
+  if (!dotEl) {
+    dotEl = document.createElement('span');
+    dotEl.className = 'bako-status-dot';
+    dotEl.style.cssText =
+      'position:absolute;display:flex;align-items:center;justify-content:center;' +
+      'background:none;border:none;z-index:5;pointer-events:auto;' +
+      'width:' + ICON + 'px;height:' + ICON + 'px;';
+
+    let avatarEl = card.querySelector(AVATAR_SELECTOR);
+    if (!avatarEl) {
+      avatarEl = Array.from(card.querySelectorAll('img')).find(i => i !== artEl) || null;
     }
-    function activityArt(d, act) {
-      if (d.listening_to_spotify && d.spotify && d.spotify.album_art_url) return d.spotify.album_art_url;
-      const img = act && act.assets && act.assets.large_image;
-      if (!img) return '';
-      if (img.startsWith('mp:external/')) return 'https://media.discordapp.net/' + img.slice(3);
-      if (img.startsWith('mp:')) return 'https://media.discordapp.net/' + img.slice(3);
-      if (img.startsWith('spotify:')) return 'https://i.scdn.co/image/' + img.slice(8);
-      if (img.startsWith('youtube:')) return 'https://i.ytimg.com/vi/' + img.slice(8) + '/hqdefault_live.jpg';
-      if (act.application_id) return 'https://cdn.discordapp.com/app-assets/' + act.application_id + '/' + img + '.png';
-      return '';
+
+    if (avatarEl && avatarEl.parentNode) {
+      const parent = avatarEl.parentNode;
+      if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+      parent.appendChild(dotEl);
+      const placeDot = () => {
+        const w = avatarEl.offsetWidth;
+        const h = avatarEl.offsetHeight;
+        dotEl.style.left = (avatarEl.offsetLeft + w * POS - ICON / 2 + NUDGE_X) + 'px';
+        dotEl.style.top = (avatarEl.offsetTop + h * POS - ICON / 2 + NUDGE_Y) + 'px';
+      };
+      placeDot();
+      avatarEl.addEventListener('load', placeDot);
+      window.addEventListener('resize', placeDot);
+    } else {
+      dotEl.style.position = 'relative';
+      statusEl.parentNode.insertBefore(dotEl, statusEl);
     }
-    const verbs = { 0: 'Playing ', 1: 'Streaming ', 2: 'Listening to ', 3: 'Watching ', 5: 'Competing in ' };
-    async function update() {
-      try {
-        const res = await fetch('https://api.lanyard.rest/v1/users/' + DISCORD_ID);
-        const json = await res.json();
-        if (!json.success) { statusEl.textContent = DEFAULT_STATUS; setArt(''); return; }
-        const d = json.data;
-        const acts = d.activities || [];
-        const custom = acts.find(x => x.type === 4);
-        const main = acts.find(x => x.type !== 4);
-        if (main) {
-          statusEl.textContent = (verbs[main.type] || '') + main.name;
-          setArt(activityArt(d, main));
-        } else {
-          statusEl.textContent = (custom && custom.state) ? custom.state : DEFAULT_STATUS;
-          setArt('');
-        }
-      } catch (e) {
-        statusEl.textContent = DEFAULT_STATUS;
-        setArt('');
-      }
-    }
-    update();
-    setInterval(update, 15000);
   }
 
-  if (!replacePresenceCard()) {
-    const observer = new MutationObserver(() => {
-      if (replacePresenceCard()) observer.disconnect();
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => observer.disconnect(), 10000);
+  function renderStatusIcon(status) {
+    const s = STATUS_ICONS[status] ? status : 'offline';
+    dotEl.innerHTML =
+      '<svg width="' + ICON + '" height="' + ICON + '" viewBox="0 0 16 16">' + STATUS_ICONS[s] + '</svg>';
+    dotEl.title = STATUS_LABELS[s];
   }
+
+  // ---------- "Offline since" message ----------
+  let offlineEl = card.querySelector('.bako-offline-since');
+  if (!offlineEl) {
+    offlineEl = document.createElement('div');
+    offlineEl.className = 'bako-offline-since';
+    offlineEl.style.cssText = 'display:none;font-size:0.85em;opacity:0.7;';
+    statusEl.parentNode.insertBefore(offlineEl, statusEl.nextSibling);
+  }
+
+  function setArt(url) {
+    if (url) { artEl.src = url; artEl.style.display = 'block'; }
+    else { artEl.removeAttribute('src'); artEl.style.display = 'none'; }
+  }
+
+  function setActivity(text, art) {
+    if (text) {
+      statusEl.textContent = text;
+      statusEl.style.display = '';
+      setArt(art);
+    } else {
+      statusEl.textContent = '';
+      statusEl.style.display = 'none';
+      setArt('');
+    }
+  }
+
+  function activityArt(d, act) {
+    if (d.listening_to_spotify && d.spotify && d.spotify.album_art_url) return d.spotify.album_art_url;
+    const img = act && act.assets && act.assets.large_image;
+    if (!img) return '';
+    if (img.startsWith('mp:')) return 'https://media.discordapp.net/' + img.slice(3);
+    if (img.startsWith('spotify:')) return 'https://i.scdn.co/image/' + img.slice(8);
+    if (img.startsWith('youtube:')) return 'https://i.ytimg.com/vi/' + img.slice(8) + '/hqdefault_live.jpg';
+    if (act.application_id) return 'https://cdn.discordapp.com/app-assets/' + act.application_id + '/' + img + '.png';
+    return '';
+  }
+
+  function activityText(d, act) {
+    if (act.type === 2 && d.listening_to_spotify && d.spotify) {
+      return 'Listening to ' + d.spotify.song + ' - ' + d.spotify.artist;
+    }
+    const verbs = { 0: 'Playing ', 1: 'Streaming ', 2: 'Listening to ', 3: 'Watching ', 5: 'Competing in ' };
+    return (verbs[act.type] || '') + act.name;
+  }
+
+  function rememberOnline() {
+    try { localStorage.setItem(LAST_ONLINE_KEY, String(Date.now())); } catch (e) {}
+  }
+
+  function getLastOnline() {
+    try {
+      const v = parseInt(localStorage.getItem(LAST_ONLINE_KEY), 10);
+      return isNaN(v) ? null : v;
+    } catch (e) { return null; }
+  }
+
+  function formatSince(ts) {
+    const date = new Date(ts);
+    const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (date.toDateString() === new Date().toDateString()) return time;
+    return date.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' at ' + time;
+  }
+
+  function setPresence(status) {
+    const s = STATUS_ICONS[status] ? status : 'offline';
+    renderStatusIcon(s);
+
+    if (s === 'offline') {
+      const last = getLastOnline();
+      offlineEl.textContent = last ? 'He is offline since ' + formatSince(last) : 'He is offline';
+      offlineEl.style.display = 'block';
+    } else {
+      rememberOnline();
+      offlineEl.style.display = 'none';
+    }
+  }
+
+  async function update() {
+    try {
+      const res = await fetch('https://api.lanyard.rest/v1/users/' + DISCORD_ID);
+      const json = await res.json();
+      if (!json.success) { setPresence('offline'); setActivity('', ''); return; }
+
+      const d = json.data;
+      setPresence(d.discord_status);
+
+      if (d.discord_status === 'offline') { setActivity('', ''); return; }
+
+      const acts = d.activities || [];
+      const main = acts.find(x => x.type !== 4); // ignore custom status
+      if (main) setActivity(activityText(d, main), activityArt(d, main));
+      else setActivity('', '');
+    } catch (e) {
+      setPresence('offline');
+      setActivity('', '');
+    }
+  }
+
+  update();
+  setInterval(update, 15000);
+}
+
+if (!replacePresenceCard()) {
+  const observer = new MutationObserver(() => {
+    if (replacePresenceCard()) observer.disconnect();
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(() => observer.disconnect(), 10000);
+}
 })();
 </script>
 
