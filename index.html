@@ -43,21 +43,6 @@
     }
   </style>
 
-  <script id="ld-org" type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      "@id": "https://guns.lol/#organization",
-      "name": "guns.lol",
-      "url": "https://guns.lol",
-      "logo": "https://assets.guns.lol/guns_logo_no_background_cropped.png",
-      "sameAs": [
-        "https://x.com/gunsdotlol",
-        "https://tiktok.com/@guns.lol",
-        "https://discord.gg/guns"
-      ]
-    }
-  </script>
 </head>
 
 <body style="pointer-events: auto;">
@@ -296,7 +281,7 @@
                   <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
                     <path fill="currentColor" d="M12 9a3 3 0 0 0-3 3a3 3 0 0 0 3 3a3 3 0 0 0 3-3a3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5a5 5 0 0 1 5-5a5 5 0 0 1 5 5a5 5 0 0 1-5 5m0-12.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5"></path>
                   </svg>
-                  9999999999
+                    <span id="view-count">748</span>
                 </span>
               </span>
             </div>
@@ -708,7 +693,34 @@
 
     })();
   </script>
+  <script>
+    (function () {
+      const NAMESPACE = 'bako7lib.github.io';
+      const KEY = 'profile';
+      const BASE = 747;
+      const FLAG = 'bako-counted';
 
+      const el = document.getElementById('view-count');
+      if (!el) return;
+
+      let counted = false;
+      try { counted = localStorage.getItem(FLAG) === '1'; } catch (e) {}
+
+      // mark this browser as counted BEFORE the request
+      if (!counted) {
+        try { localStorage.setItem(FLAG, '1'); } catch (e) {}
+      }
+
+      const action = counted ? 'get' : 'hit';
+
+      fetch('https://abacus.jasoncameron.dev/' + action + '/' + NAMESPACE + '/' + KEY)
+        .then(r => r.json())
+        .then(data => {
+          if (typeof data.value === 'number') el.textContent = BASE + data.value;
+        })
+        .catch(() => {});
+    })();
+  </script>
 </body>
 
 </html>
